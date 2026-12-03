@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduCore CBT — Sistem Ujian Sekolah</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .no-select { user-select: none; -webkit-user-select: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 min-h-screen transition-colors duration-150">
+
+  <!-- GLOBAL BLOCKED SCREEN MODAL -->
+  <div id="blockedModal" class="hidden fixed inset-0 z-50 bg-red-950/95 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-lg w-full bg-white dark:bg-zinc-900 border-2 border-red-500 rounded-xl p-8 text-center shadow-2xl">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-red-100 dark:bg-red-950 text-red-600 flex items-center justify-center">
+        <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+        </svg>
+      </div>
+      <h2 class="text-2xl font-bold text-red-600 dark:text-red-400 mb-3">AKUN DIBLOKIR</h2>
+      <p id="blockedMessageText" class="text-sm leading-relaxed text-slate-700 dark:text-zinc-300 mb-6">
+        Akun diblokir, Anda tidak dapat mengikuti ujian karena telah melampaui batas pelanggaran keamanan sistem. Silakan hubungi pengawas ruang atau datangi operator sekolah untuk verifikasi dan pemulihan akun.
+      </p>
+      <button onclick="logout()" class="w-full py-2.5 px-4 bg-red-600 hover:bg-red-700 text-white font-medium rounded-lg text-sm transition">
+        Keluar ke Halaman Login
+      </button>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg shadow-lg border text-sm font-medium transition-all"></div>
+
+  <!-- ==================== VIEW: AUTH (LOGIN / REGISTER) ==================== -->
+  <div id="authView" class="min-h-screen flex flex-col justify-center items-center p-4">
+    <div class="w-full max-w-md">
+      <div class="flex justify-between items-center mb-6">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Computer Based Test</span>
+          <h1 id="schoolTitle" class="text-xl font-bold tracking-tight">EduCore CBT</h1>
+        </div>
+        <button onclick="toggleTheme()" class="p-2 rounded-lg border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800" title="Ganti Tema">
+          <span class="dark:hidden text-xs font-medium">Mode Gelap</span>
+          <span class="hidden dark:inline text-xs font-medium">Mode Terang</span>
+        </button>
+      </div>
+
+      <div id="maintenanceBanner" class="hidden mb-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs">
+        Mode Pemeliharaan (Maintenance) sedang aktif. Hanya akun Admin yang dapat masuk.
+      </div>
+
+      <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm">
+        <div class="flex border-b border-slate-200 dark:border-zinc-800 mb-5">
+          <button id="tabLoginBtn" onclick="switchAuthTab('login')" class="pb-2.5 px-4 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400">Masuk</button>
+          <button id="tabRegBtn" onclick="switchAuthTab('register')" class="pb-2.5 px-4 text-sm font-medium text-slate-500 dark:text-zinc-400">Daftar Siswa</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1">Username / NIS</label>
+            <input id="loginUsername" type="text" required class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent focus:outline-none focus:border-indigo-500" placeholder="Masukkan username" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1">Kata Sandi</label>
+            <input id="loginPassword" type="password" required class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent focus:outline-none focus:border-indigo-500" placeholder="••••••••" />
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition">
+            Masuk ke Sistem
+          </button>
+
+          <div class="pt-3 border-t border-slate-100 dark:border-zinc-800">
+            <p class="text-[11px] text-slate-400 mb-2">Akun Bawaan Database:</p>
+            <div class="grid grid-cols-3 gap-2 text-xs">
+              <button type="button" onclick="quickFill('admin','admin123')" class="py-1.5 px-2 rounded border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800">Admin</button>
+              <button type="button" onclick="quickFill('guru','guru123')" class="py-1.5 px-2 rounded border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800">Guru</button>
+              <button type="button" onclick="quickFill('siswa','siswa123')" class="py-1.5 px-2 rounded border border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800">Siswa</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Register Form -->
+        <form id="registerForm" onsubmit="handleRegister(event)" class="hidden space-y-3.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1">Nama Lengkap</label>
+            <input id="regName" type="text" required class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" placeholder="Contoh: Ahmad Fauzan" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1">Username / NIS</label>
+              <input id="regUsername" type="text" required class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" placeholder="2026001" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1">Kelas</label>
+              <input id="regClass" type="text" required class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent uppercase" placeholder="XI.F4" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-zinc-400 mb-1">Kata Sandi</label>
+            <input id="regPassword" type="password" required class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" placeholder="Minimal 6 karakter" />
+          </div>
+          <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg transition">
+            Daftar Akun Siswa
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== VIEW: MAIN DASHBOARD ==================== -->
+  <div id="dashboardView" class="hidden min-h-screen flex flex-col">
+    <header class="sticky top-0 z-30 bg-white/90 dark:bg-zinc-900/90 backdrop-blur border-b border-slate-200 dark:border-zinc-800">
+      <div class="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <span class="font-bold text-base tracking-tight">EduCore CBT</span>
+          <span id="navRoleBadge" class="text-[11px] font-semibold uppercase px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400"></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="navUserInfo" class="text-xs text-slate-600 dark:text-zinc-400 hidden sm:inline"></span>
+          <button onclick="toggleTheme()" class="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800">Tema</button>
+          <button onclick="logout()" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/50 transition">Keluar</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+      <!-- School Announcement -->
+      <div id="dashAnnouncement" class="mb-6 p-3.5 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-600 dark:text-zinc-300 flex items-center justify-between">
+        <span id="announcementText"></span>
+      </div>
+
+      <!-- ===== ADMIN PANEL ===== -->
+      <div id="adminPanel" class="hidden space-y-6">
+        <div class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-zinc-800 pb-3">
+          <button onclick="switchAdminTab('schedule')" id="admTab-schedule" class="adm-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white">Jadwal Ujian Hari Ini</button>
+          <button onclick="switchAdminTab('users')" id="admTab-users" class="adm-tab px-3.5 py-1.5 text-xs font-medium rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800">Pengguna, Role & Blokir</button>
+          <button onclick="switchAdminTab('system')" id="admTab-system" class="adm-tab px-3.5 py-1.5 text-xs font-medium rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800">Maintenance & Keamanan</button>
+          <button onclick="switchAdminTab('logs')" id="admTab-logs" class="adm-tab px-3.5 py-1.5 text-xs font-medium rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800">Log Pelanggaran</button>
+        </div>
+
+        <!-- Tab: Schedule -->
+        <div id="admSection-schedule" class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5">
+          <h2 class="text-sm font-semibold mb-1">Pengaturan Jadwal Ujian Hari Ini</h2>
+          <p class="text-xs text-slate-500 dark:text-zinc-400 mb-4">Aktifkan paket ujian yang dapat diakses siswa hari ini, serta atur token dan durasi.</p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-slate-200 dark:border-zinc-800 text-slate-500">
+                <tr>
+                  <th class="py-2.5 pr-3">Status Hari Ini</th>
+                  <th class="py-2.5 px-3">Mata Pelajaran / Paket</th>
+                  <th class="py-2.5 px-3">Target Kelas</th>
+                  <th class="py-2.5 px-3">Soal</th>
+                  <th class="py-2.5 px-3">Token</th>
+                  <th class="py-2.5 pl-3">Durasi (Menit)</th>
+                </tr>
+              </thead>
+              <tbody id="adminExamTable" class="divide-y divide-slate-100 dark:divide-zinc-800"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tab: Users & Roles -->
+        <div id="admSection-users" class="hidden space-y-5">
+          <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5">
+            <h3 class="text-sm font-semibold mb-3">Tambah Pengguna Baru</h3>
+            <form onsubmit="adminCreateUser(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-3 text-xs">
+              <input id="newUserName" required placeholder="Nama Lengkap" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" />
+              <input id="newUserUsername" required placeholder="Username" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" />
+              <input id="newUserPass" required placeholder="Password" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" />
+              <input id="newUserClass" placeholder="Kelas (cth: XI.F4)" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent uppercase" />
+              <div class="flex gap-2">
+                <select id="newUserRole" class="px-2 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900">
+                  <option value="siswa">Siswa</option>
+                  <option value="guru">Guru</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button type="submit" class="flex-1 bg-indigo-600 text-white font-medium rounded-lg px-3 hover:bg-indigo-700">Tambah</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5">
+            <h3 class="text-sm font-semibold mb-3">Daftar Akun, Pengubahan Role & Pemulihan Blokir</h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="border-b border-slate-200 dark:border-zinc-800 text-slate-500">
+                  <tr>
+                    <th class="py-2.5 pr-3">Nama & Username</th>
+                    <th class="py-2.5 px-3">Kelas</th>
+                    <th class="py-2.5 px-3">Role</th>
+                    <th class="py-2.5 px-3">Status Keamanan</th>
+                    <th class="py-2.5 pl-3 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="adminUserTable" class="divide-y divide-slate-100 dark:divide-zinc-800"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: System & Maintenance -->
+        <div id="admSection-system" class="hidden bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 space-y-4">
+          <h3 class="text-sm font-semibold">Konfigurasi Sistem, Keamanan & Maintenance</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+              <label class="block text-slate-500 mb-1">Nama Sekolah</label>
+              <input id="setSchoolName" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" />
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Batas Maksimal Pelanggaran (Otomatis Blokir Akun)</label>
+              <input id="setMaxViolations" type="number" min="1" max="10" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" />
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Mode Pemeliharaan (Maintenance)</label>
+              <select id="setMaintenance" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900">
+                <option value="false">Nonaktif (Ujian Berjalan Normal)</option>
+                <option value="true">Aktif (Kunci Akses Guru & Siswa)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-500 mb-1">Tampilkan Nilai Langsung ke Siswa Setelah Selesai</label>
+              <select id="setShowScore" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900">
+                <option value="true">Ya, Tampilkan Nilai</option>
+                <option value="false">Tidak, Sembunyikan Nilai</option>
+              </select>
+            </div>
+            <div class="md:col-span-2">
+              <label class="block text-slate-500 mb-1">Pengumuman Sekolah</label>
+              <input id="setAnnouncement" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" />
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-3 pt-2">
+            <button onclick="saveSystemSettings()" class="px-4 py-2 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700">Simpan Pengaturan</button>
+            <button onclick="downloadDatabaseBackup()" class="px-4 py-2 border border-slate-300 dark:border-zinc-700 text-xs font-medium rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-800">Unduh Backup Database (JSON)</button>
+          </div>
+        </div>
+
+        <!-- Tab: Security Logs -->
+        <div id="admSection-logs" class="hidden bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5">
+          <h3 class="text-sm font-semibold mb-3">Log Keamanan & Aktivitas Pelanggaran Real-Time</h3>
+          <div id="adminLogsList" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
+        </div>
+      </div>
+
+      <!-- ===== GURU PANEL ===== -->
+      <div id="guruPanel" class="hidden space-y-6">
+        <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5">
+          <h2 class="text-sm font-semibold mb-3">Buat Paket Ujian Baru</h2>
+          <form onsubmit="guruCreateExam(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-3 text-xs">
+            <input id="gExamTitle" required placeholder="Judul (cth: UH Bab 1)" class="sm:col-span-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" />
+            <input id="gExamSubject" required placeholder="Mata Pelajaran" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent" />
+            <input id="gExamFrom" required placeholder="Dari Kelas (XI.F4)" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent uppercase" />
+            <input id="gExamTo" required placeholder="Sampai Kelas (XI.F7)" class="px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent uppercase" />
+            <div class="flex gap-2">
+              <input id="gExamToken" required placeholder="Token" class="w-24 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent uppercase" />
+              <button type="submit" class="flex-1 bg-indigo-600 text-white font-medium rounded-lg px-3 hover:bg-indigo-700">Buat</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- List Paket Ujian Guru -->
+        <div id="guruExamList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+        <!-- Question Editor & File Import Drawer -->
+        <div id="guruQuestionEditor" class="hidden bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 space-y-5">
+          <div class="flex justify-between items-center border-b border-slate-200 dark:border-zinc-800 pb-3">
+            <div>
+              <h3 id="editorExamTitle" class="text-sm font-bold">Kelola Soal</h3>
+              <p id="editorExamMeta" class="text-xs text-slate-500"></p>
+            </div>
+            <button onclick="closeQuestionEditor()" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700">Tutup</button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Manual Input -->
+            <form onsubmit="guruAddManualQuestion(event)" class="space-y-3 text-xs">
+              <h4 class="font-semibold">1. Input Soal Manual</h4>
+              <textarea id="qText" rows="3" required placeholder="Tulis pertanyaan di sini..." class="w-full p-2.5 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent"></textarea>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="qOptA" required placeholder="Opsi A" class="px-2.5 py-1.5 rounded border border-slate-300 dark:border-zinc-700 bg-transparent" />
+                <input id="qOptB" required placeholder="Opsi B" class="px-2.5 py-1.5 rounded border border-slate-300 dark:border-zinc-700 bg-transparent" />
+                <input id="qOptC" required placeholder="Opsi C" class="px-2.5 py-1.5 rounded border border-slate-300 dark:border-zinc-700 bg-transparent" />
+                <input id="qOptD" required placeholder="Opsi D" class="px-2.5 py-1.5 rounded border border-slate-300 dark:border-zinc-700 bg-transparent" />
+                <input id="qOptE" placeholder="Opsi E (Opsional)" class="px-2.5 py-1.5 rounded border border-slate-300 dark:border-zinc-700 bg-transparent" />
+                <select id="qCorrect" class="px-2.5 py-1.5 rounded border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900">
+                  <option value="A">Kunci: A</option>
+                  <option value="B">Kunci: B</option>
+                  <option value="C">Kunci: C</option>
+                  <option value="D">Kunci: D</option>
+                  <option value="E">Kunci: E</option>
+                </select>
+              </div>
+              <button type="submit" class="px-4 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700">Simpan Soal</button>
+            </form>
+
+            <!-- File Upload CSV / JSON -->
+            <div class="space-y-3 text-xs border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-zinc-800 pt-4 lg:pt-0 lg:pl-6">
+              <h4 class="font-semibold">2. Impor Soal dari File (CSV atau JSON)</h4>
+              <p class="text-slate-500">Unggah file berformat CSV (kolom: <code>pertanyaan,a,b,c,d,e,kunci</code>) atau JSON array.</p>
+              <div class="flex gap-2">
+                <button type="button" onclick="downloadSampleCSV()" class="px-3 py-1.5 rounded border border-slate-300 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800">Unduh Template CSV</button>
+                <button type="button" onclick="downloadSampleJSON()" class="px-3 py-1.5 rounded border border-slate-300 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800">Unduh Template JSON</button>
+              </div>
+              <input type="file" id="questionFileInput" accept=".csv,.json" onchange="handleQuestionFileUpload(event)" class="block w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700 dark:file:bg-indigo-950 dark:file:text-indigo-300" />
+            </div>
+          </div>
+
+          <!-- Existing Questions List -->
+          <div>
+            <h4 class="text-xs font-semibold mb-2">Daftar Butir Soal Tersimpan (<span id="qCountLabel">0</span>)</h4>
+            <div id="editorQuestionList" class="space-y-2 max-h-80 overflow-y-auto text-xs"></div>
+          </div>
+        </div>
+
+        <!-- Results Viewer -->
+        <div id="guruResultsViewer" class="hidden bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5">
+          <div class="flex justify-between items-center mb-3">
+            <h3 id="resultsExamTitle" class="text-sm font-bold">Rekap Nilai Siswa</h3>
+            <button onclick="document.getElementById('guruResultsViewer').classList.add('hidden')" class="text-xs px-3 py-1 rounded border border-slate-300 dark:border-zinc-700">Tutup</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-slate-200 dark:border-zinc-800 text-slate-500">
+                <tr>
+                  <th class="py-2 pr-3">Nama Siswa</th>
+                  <th class="py-2 px-3">Kelas</th>
+                  <th class="py-2 px-3">Status</th>
+                  <th class="py-2 px-3">Pelanggaran</th>
+                  <th class="py-2 pl-3">Nilai Akhir</th>
+                </tr>
+              </thead>
+              <tbody id="guruResultsTable" class="divide-y divide-slate-100 dark:divide-zinc-800"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== SISWA PANEL ===== -->
+      <div id="siswaPanel" class="hidden space-y-5">
+        <div>
+          <h2 class="text-base font-bold">Jadwal Ujian Aktif Hari Ini</h2>
+          <p class="text-xs text-slate-500 dark:text-zinc-400">Menampilkan ujian yang sesuai dengan kelas Anda. Pastikan perangkat terisi daya dan jangan meninggalkan layar ujian.</p>
+        </div>
+        <div id="siswaExamList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== VIEW: ACTIVE EXAM ARENA (PROCTORED) ==================== -->
+  <div id="examArenaView" class="hidden fixed inset-0 z-40 bg-slate-50 dark:bg-zinc-950 flex flex-col no-select">
+    <!-- Top Exam Bar -->
+    <div class="h-14 px-4 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
+      <div>
+        <h2 id="arenaExamTitle" class="text-sm font-bold truncate max-w-xs sm:max-w-md">Ujian Berlangsung</h2>
+        <p id="arenaStudentWatermark" class="text-[11px] text-slate-500"></p>
+      </div>
+      <div class="flex items-center gap-3">
+        <div id="violationBadge" class="px-2.5 py-1 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-medium">
+          Pelanggaran: 0/3
+        </div>
+        <div id="examTimer" class="px-3 py-1 rounded bg-slate-900 text-white dark:bg-zinc-800 font-mono text-sm font-bold">
+          00:00
+        </div>
+        <div class="hidden sm:flex items-center border border-slate-200 dark:border-zinc-700 rounded-lg overflow-hidden text-xs">
+          <button onclick="changeFontSize(-1)" class="px-2 py-1 hover:bg-slate-100 dark:hover:bg-zinc-800">A-</button>
+          <button onclick="changeFontSize(1)" class="px-2 py-1 hover:bg-slate-100 dark:hover:bg-zinc-800">A+</button>
+        </div>
+        <button onclick="toggleTheme()" class="px-2.5 py-1 text-xs rounded border border-slate-200 dark:border-zinc-700">Tema</button>
+      </div>
+    </div>
+
+    <!-- Main Question Body -->
+    <div class="flex-1 overflow-y-auto p-4 sm:p-6 max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-4 gap-6">
+      <!-- Question Card -->
+      <div class="lg:col-span-3 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex justify-between items-center mb-4">
+            <span id="questionNumberLabel" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">Soal No. 1</span>
+            <span id="autoSaveIndicator" class="text-[11px] text-emerald-600 dark:text-emerald-400">Tersimpan otomatis di server</span>
+          </div>
+          <p id="questionBodyText" class="text-base leading-relaxed mb-6 whitespace-pre-line"></p>
+          <div id="optionsContainer" class="space-y-2.5"></div>
+        </div>
+
+        <div class="flex justify-between items-center pt-6 mt-6 border-t border-slate-100 dark:border-zinc-800">
+          <button id="prevQBtn" onclick="navigateQuestion(-1)" class="px-4 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-zinc-800">Sebelumnya</button>
+          <button id="nextQBtn" onclick="navigateQuestion(1)" class="px-4 py-2 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700">Selanjutnya</button>
+        </div>
+      </div>
+
+      <!-- Navigation Grid -->
+      <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 flex flex-col justify-between">
+        <div>
+          <h3 class="text-xs font-semibold mb-3">Navigasi Soal</h3>
+          <div id="questionNavGrid" class="grid grid-cols-5 gap-2"></div>
+        </div>
+        <button onclick="confirmSubmitExam()" class="mt-6 w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition">
+          Selesai & Kumpulkan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== STATE ====================
+    let authToken = localStorage.getItem('educore_token') || '';
+    let currentUser = null;
+    let currentEditingExamId = null;
+
+    // Exam Arena State
+    let activeExam = null;
+    let examQuestions = [];
+    let studentAnswers = {};
+    let currentQIndex = 0;
+    let examTimerInterval = null;
+    let remainingSeconds = 0;
+    let maxViolations = 3;
+    let currentViolations = 0;
+    let isExamLocked = false;
+    let violationCooldown = false;
+    let fontSizeLevel = 16;
+
+    // ==================== THEME ====================
+    function initTheme() {
+      const saved = localStorage.getItem('educore_theme') || 'light';
+      document.documentElement.classList.toggle('dark', saved === 'dark');
+    }
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('educore_theme', isDark ? 'dark' : 'light');
+    }
+    initTheme();
+
+    // ==================== AUDIO ALARM (WEB AUDIO API) ====================
+    function playViolationAlarm() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        [880, 580, 960].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+          gain.gain.setValueAtTime(0.25, now + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.15);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.16);
+          osc.stop(now + idx * 0.16 + 0.15);
+        });
+      } catch (e) {}
+    }
+
+    // ==================== TOAST & API HELPER ====================
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg shadow-lg border text-xs font-medium ' +
+        (type === 'error'
+          ? 'bg-red-600 text-white border-red-700'
+          : type === 'warning'
+          ? 'bg-amber-500 text-zinc-950 border-amber-600'
+          : 'bg-zinc-900 text-white border-zinc-700 dark:bg-white dark:text-zinc-900');
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 4000);
+    }
+
+    async function api(url, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+      const res = await fetch(url, { ...options, headers });
+      const data = await res.json();
+      if (!res.ok) {
+        if (data.blocked) {
+          showBlockedOverlay(data.error);
+        }
+        throw new Error(data.error || 'Permintaan gagal');
+      }
+      return data;
+    }
+
+    function showBlockedOverlay(customMsg) {
+      isExamLocked = false;
+      clearInterval(examTimerInterval);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (customMsg) document.getElementById('blockedMessageText').textContent = customMsg;
+      document.getElementById('blockedModal').classList.remove('hidden');
+    }
+
+    // ==================== AUTH FLOW ====================
+    async function checkPublicStatus() {
+      try {
+        const status = await api('/api/public/status');
+        document.getElementById('schoolTitle').textContent = status.school_name;
+        if (status.maintenance_mode) {
+          document.getElementById('maintenanceBanner').classList.remove('hidden');
+        }
+      } catch (e) {}
+    }
+
+    function switchAuthTab(tab) {
+      const isLogin = tab === 'login';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('registerForm').classList.toggle('hidden', isLogin);
+      document.getElementById('tabLoginBtn').className = isLogin
+        ? 'pb-2.5 px-4 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400'
+        : 'pb-2.5 px-4 text-sm font-medium text-slate-500 dark:text-zinc-400';
+      document.getElementById('tabRegBtn').className = !isLogin
+        ? 'pb-2.5 px-4 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 dark:text-indigo-400'
+        : 'pb-2.5 px-4 text-sm font-medium text-slate-500 dark:text-zinc-400';
+    }
+
+    function quickFill(u, p) {
+      document.getElementById('loginUsername').value = u;
+      document.getElementById('loginPassword').value = p;
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('loginUsername').value,
+            password: document.getElementById('loginPassword').value
+          })
+        });
+        authToken = data.token;
+        localStorage.setItem('educore_token', authToken);
+        await loadSession();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      try {
+        const res = await api('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            full_name: document.getElementById('regName').value,
+            username: document.getElementById('regUsername').value,
+            class_name: document.getElementById('regClass').value,
+            password: document.getElementById('regPassword').value
+          })
+        });
+        showToast(res.message);
+        switchAuthTab('login');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function logout() {
+      localStorage.removeItem('educore_token');
+      authToken = '';
+      currentUser = null;
+      isExamLocked = false;
+      clearInterval(examTimerInterval);
+      document.getElementById('blockedModal').classList.add('hidden');
+      document.getElementById('examArenaView').classList.add('hidden');
+      document.getElementById('dashboardView').classList.add('hidden');
+      document.getElementById('authView').classList.remove('hidden');
+    }
+
+    async function loadSession() {
+      if (!authToken) return;
+      try {
+        const data = await api('/api/auth/me');
+        currentUser = data.user;
+        if (currentUser.is_blocked) {
+          showBlockedOverlay();
+          return;
+        }
+
+        document.getElementById('authView').classList.add('hidden');
+        document.getElementById('dashboardView').classList.remove('hidden');
+        document.getElementById('navRoleBadge').textContent = currentUser.role;
+        document.getElementById('navUserInfo').textContent = `${currentUser.full_name} ${currentUser.class_name ? '(' + currentUser.class_name + ')' : ''}`;
+        document.getElementById('announcementText').textContent = data.settings.announcement || '';
+
+        document.getElementById('adminPanel').classList.add('hidden');
+        document.getElementById('guruPanel').classList.add('hidden');
+        document.getElementById('siswaPanel').classList.add('hidden');
+
+        if (currentUser.role === 'admin') {
+          document.getElementById('adminPanel').classList.remove('hidden');
+          loadAdminData();
+        } else if (currentUser.role === 'guru') {
+          document.getElementById('guruPanel').classList.remove('hidden');
+          loadGuruExams();
+        } else {
+          document.getElementById('siswaPanel').classList.remove('hidden');
+          loadSiswaExams();
+        }
+      } catch (err) {
+        logout();
+      }
+    }
+
+    // ==================== ADMIN LOGIC ====================
+    function switchAdminTab(tab) {
+      ['schedule', 'users', 'system', 'logs'].forEach(t => {
+        document.getElementById(`admSection-${t}`).classList.toggle('hidden', t !== tab);
+        document.getElementById(`admTab-${t}`).className = t === tab
+          ? 'adm-tab px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white'
+          : 'adm-tab px-3.5 py-1.5 text-xs font-medium rounded-lg text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800';
+      });
+    }
+
+    async function loadAdminData() {
+      const data = await api('/api/admin/overview');
+
+      // Populate Schedule Table
+      document.getElementById('adminExamTable').innerHTML = data.exams.map(e => `
+        <tr>
+          <td class="py-2.5 pr-3">
+            <input type="checkbox" ${e.is_active_today ? 'checked' : ''} onchange="updateExamSchedule(${e.id}, { is_active_today: this.checked })" class="w-4 h-4 accent-indigo-600" />
+          </td>
+          <td class="py-2.5 px-3 font-medium">${e.subject} — ${e.title}</td>
+          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800">${e.class_from} - ${e.class_to}</span></td>
+          <td class="py-2.5 px-3">${e.question_count}</td>
+          <td class="py-2.5 px-3">
+            <input value="${e.token}" onchange="updateExamSchedule(${e.id}, { token: this.value.toUpperCase() })" class="w-24 px-2 py-1 rounded border border-slate-200 dark:border-zinc-700 bg-transparent uppercase font-mono" />
+          </td>
+          <td class="py-2.5 pl-3">
+            <input type="number" value="${e.duration_minutes}" onchange="updateExamSchedule(${e.id}, { duration_minutes: Number(this.value) })" class="w-20 px-2 py-1 rounded border border-slate-200 dark:border-zinc-700 bg-transparent" />
+          </td>
+        </tr>
+      `).join('');
+
+      // Populate Users Table
+      document.getElementById('adminUserTable').innerHTML = data.users.map(u => `
+        <tr>
+          <td class="py-2.5 pr-3">
+            <div class="font-medium">${u.full_name}</div>
+            <div class="text-[11px] text-slate-400">@${u.username}</div>
+          </td>
+          <td class="py-2.5 px-3">${u.class_name || '-'}</td>
+          <td class="py-2.5 px-3">
+            <select onchange="changeUserRole(${u.id}, this.value)" class="px-2 py-1 rounded border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900">
+              <option value="siswa" ${u.role === 'siswa' ? 'selected' : ''}>Siswa</option>
+              <option value="guru" ${u.role === 'guru' ? 'selected' : ''}>Guru</option>
+              <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
+            </select>
+          </td>
+          <td class="py-2.5 px-3">
+            ${u.is_blocked
+              ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400 font-semibold">Diblokir</span>
+                 <div class="text-[10px] text-red-500 mt-0.5">${u.block_reason || ''}</div>`
+              : `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">Aktif</span>`}
+          </td>
+          <td class="py-2.5 pl-3 text-right space-x-2">
+            ${u.is_blocked ? `<button onclick="unblockAndResetUser(${u.id})" class="px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-zinc-950 font-semibold rounded">Buka Blokir & Reset Ujian</button>` : ''}
+            ${u.id !== currentUser.id ? `<button onclick="deleteUser(${u.id})" class="text-red-500 hover:underline">Hapus</button>` : ''}
+          </td>
+        </tr>
+      `).join('');
+
+      // Populate Settings
+      document.getElementById('setSchoolName').value = data.settings.school_name || '';
+      document.getElementById('setMaxViolations').value = data.settings.max_violations || '3';
+      document.getElementById('setMaintenance').value = data.settings.maintenance_mode || 'false';
+      document.getElementById('setShowScore').value = data.settings.show_score_to_student || 'true';
+      document.getElementById('setAnnouncement').value = data.settings.announcement || '';
+
+      // Populate Logs
+      document.getElementById('adminLogsList').innerHTML = data.logs.length
+        ? data.logs.map(l => `
+          <div class="p-2.5 rounded-lg border border-slate-100 dark:border-zinc-800 flex justify-between items-start">
+            <div>
+              <span class="font-semibold ${l.event_type === 'ACCOUNT_BLOCKED' ? 'text-red-600' : 'text-amber-600'}">[${l.event_type}]</span>
+              <span class="font-medium">${l.full_name || 'Sistem'} (${l.class_name || '-'})</span> — ${l.detail}
+            </div>
+            <span class="text-[11px] text-slate-400 whitespace-nowrap ml-2">${l.created_at}</span>
+          </div>
+        `).join('')
+        : '<p class="text-slate-400">Belum ada catatan pelanggaran.</p>';
+    }
+
+    async function updateExamSchedule(id, payload) {
+      await api(`/api/admin/exams/${id}/schedule`, { method: 'PATCH', body: JSON.stringify(payload) });
+      showToast('Jadwal ujian diperbarui.');
+    }
+
+    async function adminCreateUser(e) {
+      e.preventDefault();
+      try {
+        await api('/api/admin/users', {
+          method: 'POST',
+          body: JSON.stringify({
+            full_name: document.getElementById('newUserName').value,
+            username: document.getElementById('newUserUsername').value,
+            password: document.getElementById('newUserPass').value,
+            class_name: document.getElementById('newUserClass').value,
+            role: document.getElementById('newUserRole').value
+          })
+        });
+        e.target.reset();
+        showToast('Pengguna ditambahkan.');
+        loadAdminData();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function changeUserRole(id, role) {
+      await api(`/api/admin/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+      showToast('Role pengguna berhasil diubah.');
+      loadAdminData();
+    }
+
+    async function unblockAndResetUser(id) {
+      if (!confirm('Buka blokir siswa ini dan hapus seluruh jawaban ujian sebelumnya agar mengulang dari awal?')) return;
+      const res = await api(`/api/admin/users/${id}/unblock-reset`, { method: 'POST' });
+      showToast(res.message);
+      loadAdminData();
+    }
+
+    async function deleteUser(id) {
+      if (!confirm('Hapus pengguna ini secara permanen?')) return;
+      await api(`/api/admin/users/${id}`, { method: 'DELETE' });
+      loadAdminData();
+    }
+
+    async function saveSystemSettings() {
+      await api('/api/admin/settings', {
+        method: 'POST',
+        body: JSON.stringify({
+          school_name: document.getElementById('setSchoolName').value,
+          max_violations: document.getElementById('setMaxViolations').value,
+          maintenance_mode: document.getElementById('setMaintenance').value,
+          show_score_to_student: document.getElementById('setShowScore').value,
+          announcement: document.getElementById('setAnnouncement').value
+        })
+      });
+      showToast('Pengaturan sistem disimpan.');
+    }
+
+    async function downloadDatabaseBackup() {
+      const data = await api('/api/admin/backup');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `backup-educore-cbt-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    }
+
+    // ==================== GURU LOGIC ====================
+    async function loadGuruExams() {
+      const data = await api('/api/guru/exams');
+      document.getElementById('guruExamList').innerHTML = data.exams.map(e => `
+        <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 flex flex-col justify-between">
+          <div>
+            <div class="flex justify-between items-start gap-2 mb-1">
+              <span class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">${e.subject}</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 font-medium">Kelas ${e.class_from} – ${e.class_to}</span>
+            </div>
+            <h3 class="font-bold text-sm mb-2">${e.title}</h3>
+            <p class="text-xs text-slate-500 mb-4">Token: <span class="font-mono font-semibold text-slate-800 dark:text-zinc-200">${e.token}</span> • ${e.question_count} Soal • ${e.submission_count} Selesai</p>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800 text-xs">
+            <button onclick="openQuestionEditor(${e.id}, '${e.title.replace(/'/g, "\'")}', '${e.class_from} - ${e.class_to}')" class="px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">Kelola Soal</button>
+            <button onclick="viewExamResults(${e.id}, '${e.title.replace(/'/g, "\'")}')" class="px-3 py-1.5 border border-slate-300 dark:border-zinc-700 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-800">Hasil Nilai</button>
+            <button onclick="deleteExam(${e.id})" class="px-2.5 py-1.5 text-red-500 hover:underline ml-auto">Hapus</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function guruCreateExam(e) {
+      e.preventDefault();
+      try {
+        await api('/api/guru/exams', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: document.getElementById('gExamTitle').value,
+            subject: document.getElementById('gExamSubject').value,
+            class_from: document.getElementById('gExamFrom').value,
+            class_to: document.getElementById('gExamTo').value,
+            token: document.getElementById('gExamToken').value
+          })
+        });
+        e.target.reset();
+        showToast('Paket ujian baru dibuat.');
+        loadGuruExams();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function deleteExam(id) {
+      if (!confirm('Hapus paket ujian beserta seluruh soalnya?')) return;
+      await api(`/api/guru/exams/${id}`, { method: 'DELETE' });
+      loadGuruExams();
+    }
+
+    async function openQuestionEditor(examId, title, classRange) {
+      currentEditingExamId = examId;
+      document.getElementById('editorExamTitle').textContent = `Kelola Soal: ${title}`;
+      document.getElementById('editorExamMeta').textContent = `Target Kelas: ${classRange}`;
+      document.getElementById('guruQuestionEditor').classList.remove('hidden');
+      await refreshEditorQuestions();
+    }
+
+    function closeQuestionEditor() {
+      currentEditingExamId = null;
+      document.getElementById('guruQuestionEditor').classList.add('hidden');
+      loadGuruExams();
+    }
+
+    async function refreshEditorQuestions() {
+      const data = await api(`/api/guru/exams/${currentEditingExamId}/questions`);
+      document.getElementById('qCountLabel').textContent = data.questions.length;
+      document.getElementById('editorQuestionList').innerHTML = data.questions.map((q, i) => `
+        <div class="p-3 rounded-lg border border-slate-100 dark:border-zinc-800 flex justify-between items-start gap-3">
+          <div>
+            <p class="font-medium">${i + 1}. ${q.question_text}</p>
+            <p class="text-[11px] text-slate-500 mt-1">A: ${q.option_a} | B: ${q.option_b} | C: ${q.option_c} | D: ${q.option_d} ${q.option_e ? '| E: ' + q.option_e : ''} — <strong class="text-emerald-600">Kunci: ${q.correct_option}</strong></p>
+          </div>
+          <button onclick="deleteQuestion(${q.id})" class="text-red-500 hover:underline shrink-0">Hapus</button>
+        </div>
+      `).join('');
+    }
+
+    async function guruAddManualQuestion(e) {
+      e.preventDefault();
+      await api(`/api/guru/exams/${currentEditingExamId}/questions`, {
+        method: 'POST',
+        body: JSON.stringify({
+          question_text: document.getElementById('qText').value,
+          option_a: document.getElementById('qOptA').value,
+          option_b: document.getElementById('qOptB').value,
+          option_c: document.getElementById('qOptC').value,
+          option_d: document.getElementById('qOptD').value,
+          option_e: document.getElementById('qOptE').value,
+          correct_option: document.getElementById('qCorrect').value
+        })
+      });
+      e.target.reset();
+      showToast('Soal berhasil ditambahkan.');
+      refreshEditorQuestions();
+    }
+
+    async function deleteQuestion(qId) {
+      await api(`/api/guru/questions/${qId}`, { method: 'DELETE' });
+      refreshEditorQuestions();
+    }
+
+    function downloadSampleCSV() {
+      const csv = 'pertanyaan,a,b,c,d,e,kunci\n"Ibukota negara Indonesia adalah...","Bandung","Surabaya","Jakarta","Medan","Makassar","C"';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = 'template-soal-cbt.csv';
+      a.click();
+    }
+
+    function downloadSampleJSON() {
+      const json = JSON.stringify([
+        { question_text: 'Hasil dari 12 x 8 adalah...', option_a: '84', option_b: '96', option_c: '104', option_d: '108', option_e: '112', correct_option: 'B' }
+      ], null, 2);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+      a.download = 'template-soal-cbt.json';
+      a.click();
+    }
+
+    function parseCSV(text) {
+      const lines = text.split(/\r?\n/).filter(l => l.trim());
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].match(/(".*?"|[^",]+)(?=\s*,|\s*$)/g) || [];
+        const clean = cols.map(c => c.replace(/^"|"$/g, '').trim());
+        if (clean.length >= 7) {
+          rows.push({
+            question_text: clean[0],
+            option_a: clean[1],
+            option_b: clean[2],
+            option_c: clean[3],
+            option_d: clean[4],
+            option_e: clean[5],
+            correct_option: clean[6]
+          });
+        }
+      }
+      return rows;
+    }
+
+    async function handleQuestionFileUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      let parsed = [];
+      try {
+        if (file.name.endsWith('.json')) {
+          parsed = JSON.parse(text);
+        } else {
+          parsed = parseCSV(text);
+        }
+        const res = await api(`/api/guru/exams/${currentEditingExamId}/questions`, {
+          method: 'POST',
+          body: JSON.stringify({ questions: parsed })
+        });
+        showToast(res.message);
+        refreshEditorQuestions();
+      } catch (err) {
+        showToast('Format file tidak valid.', 'error');
+      }
+      e.target.value = '';
+    }
+
+    async function viewExamResults(examId, title) {
+      const data = await api(`/api/guru/exams/${examId}/results`);
+      document.getElementById('resultsExamTitle').textContent = `Rekap Nilai: ${title}`;
+      document.getElementById('guruResultsViewer').classList.remove('hidden');
+      document.getElementById('guruResultsTable').innerHTML = data.results.length
+        ? data.results.map(r => `
+          <tr>
+            <td class="py-2 pr-3 font-medium">${r.full_name}</td>
+            <td class="py-2 px-3">${r.class_name}</td>
+            <td class="py-2 px-3">${r.status === 'blocked' ? '<span class="text-red-600 font-semibold">Diblokir</span>' : r.status === 'submitted' ? 'Selesai' : 'Mengerjakan'}</td>
+            <td class="py-2 px-3">${r.violations}x</td>
+            <td class="py-2 pl-3 font-bold">${r.score !== null ? r.score : '-'}</td>
+          </tr>
+        `).join('')
+        : '<tr><td colspan="5" class="py-3 text-slate-400">Belum ada siswa yang mengerjakan.</td></tr>';
+    }
+
+    // ==================== SISWA & PROCTORING LOGIC ====================
+    async function loadSiswaExams() {
+      try {
+        const data = await api('/api/siswa/exams');
+        const container = document.getElementById('siswaExamList');
+        if (!data.exams.length) {
+          container.innerHTML = '<p class="text-xs text-slate-500">Tidak ada jadwal ujian untuk kelas Anda hari ini.</p>';
+          return;
+        }
+        container.innerHTML = data.exams.map(e => `
+          <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex justify-between items-center mb-1">
+                <span class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">${e.subject}</span>
+                <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800">Kelas ${e.class_from} – ${e.class_to}</span>
+              </div>
+              <h3 class="font-bold text-base mb-2">${e.title}</h3>
+              <p class="text-xs text-slate-500 mb-4">${e.question_count} Soal • Durasi ${e.duration_minutes} Menit</p>
+            </div>
+            ${e.session_status === 'submitted'
+              ? `<div class="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs flex justify-between items-center">
+                   <span class="font-medium text-emerald-700 dark:text-emerald-300">Ujian Selesai</span>
+                   ${e.score !== null ? `<span class="font-bold text-sm">Nilai: ${e.score}</span>` : ''}
+                 </div>`
+              : `<div class="flex gap-2">
+                   <input id="tokenInput-${e.id}" placeholder="Masukkan Token" class="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent uppercase font-mono" />
+                   <button onclick="startExam(${e.id})" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg">Mulai Ujian</button>
+                 </div>`
+            }
+          </div>
+        `).join('');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    async function startExam(examId) {
+      const tokenVal = document.getElementById(`tokenInput-${examId}`).value;
+      try {
+        const data = await api(`/api/siswa/exams/${examId}/start`, {
+          method: 'POST',
+          body: JSON.stringify({ token: tokenVal })
+        });
+
+        activeExam = data.exam;
+        examQuestions = data.questions;
+        studentAnswers = data.session.answers || {};
+        currentViolations = data.session.violations || 0;
+        maxViolations = data.max_violations || 3;
+        remainingSeconds = data.session.remaining_seconds;
+        currentQIndex = 0;
+
+        if (!examQuestions.length) {
+          showToast('Paket ujian ini belum memiliki butir soal.', 'error');
+          return;
+        }
+
+        // Request Fullscreen
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen().catch(() => {});
+        }
+
+        document.getElementById('dashboardView').classList.add('hidden');
+        document.getElementById('examArenaView').classList.remove('hidden');
+        document.getElementById('arenaExamTitle').textContent = `${activeExam.subject} — ${activeExam.title}`;
+        document.getElementById('arenaStudentWatermark').textContent = `Peserta: ${currentUser.full_name} (${currentUser.class_name}) • ID #${currentUser.id}`;
+        updateViolationBadge();
+
+        isExamLocked = true;
+        renderQuestion();
+        startExamTimer();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    function updateViolationBadge() {
+      document.getElementById('violationBadge').textContent = `Pelanggaran: ${currentViolations}/${maxViolations}`;
+    }
+
+    function startExamTimer() {
+      clearInterval(examTimerInterval);
+      examTimerInterval = setInterval(() => {
+        remainingSeconds--;
+        if (remainingSeconds <= 0) {
+          clearInterval(examTimerInterval);
+          submitExamNow(true);
+          return;
+        }
+        const m = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
+        const s = String(remainingSeconds % 60).padStart(2, '0');
+        document.getElementById('examTimer').textContent = `${m}:${s}`;
+      }, 1000);
+    }
+
+    function changeFontSize(delta) {
+      fontSizeLevel = Math.min(22, Math.max(13, fontSizeLevel + delta));
+      document.getElementById('questionBodyText').style.fontSize = `${fontSizeLevel}px`;
+    }
+
+    function renderQuestion() {
+      const q = examQuestions[currentQIndex];
+      document.getElementById('questionNumberLabel').textContent = `Soal No. ${currentQIndex + 1} dari ${examQuestions.length}`;
+      const bodyEl = document.getElementById('questionBodyText');
+      bodyEl.textContent = q.question_text;
+      bodyEl.style.fontSize = `${fontSizeLevel}px`;
+
+      const opts = [
+        ['A', q.option_a],
+        ['B', q.option_b],
+        ['C', q.option_c],
+        ['D', q.option_d],
+        ['E', q.option_e]
+      ].filter(([, val]) => val && val.trim() !== '');
+
+      const selected = studentAnswers[String(q.id)];
+      document.getElementById('optionsContainer').innerHTML = opts.map(([key, text]) => `
+        <button type="button" onclick="selectOption(${q.id}, '${key}')"
+          class="w-full text-left p-3.5 rounded-lg border text-sm flex items-start gap-3 transition ${
+            selected === key
+              ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/40 font-medium'
+              : 'border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-800/60'
+          }">
+          <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+            selected === key ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-zinc-800'
+          }">${key}</span>
+          <span class="pt-0.5">${text}</span>
+        </button>
+      `).join('');
+
+      document.getElementById('prevQBtn').disabled = currentQIndex === 0;
+      document.getElementById('nextQBtn').textContent = currentQIndex === examQuestions.length - 1 ? 'Selesai' : 'Selanjutnya';
+
+      // Render Navigation Grid
+      document.getElementById('questionNavGrid').innerHTML = examQuestions.map((item, idx) => {
+        const answered = Boolean(studentAnswers[String(item.id)]);
+        const isCurrent = idx === currentQIndex;
+        return `
+          <button onclick="jumpQuestion(${idx})" class="h-8 rounded text-xs font-semibold border ${
+            isCurrent
+              ? 'border-indigo-600 ring-2 ring-indigo-500/30'
+              : answered
+              ? 'bg-indigo-600 text-white border-indigo-600'
+              : 'border-slate-200 dark:border-zinc-700'
+          }">${idx + 1}</button>
+        `;
+      }).join('');
+    }
+
+    async function selectOption(questionId, optKey) {
+      studentAnswers[String(questionId)] = optKey;
+      renderQuestion();
+      document.getElementById('autoSaveIndicator').textContent = 'Menyimpan...';
+      try {
+        await api(`/api/siswa/exams/${activeExam.id}/answer`, {
+          method: 'POST',
+          body: JSON.stringify({ question_id: questionId, selected_option: optKey })
+        });
+        document.getElementById('autoSaveIndicator').textContent = 'Tersimpan otomatis di server';
+      } catch (e) {}
+    }
+
+    function navigateQuestion(step) {
+      if (currentQIndex + step >= examQuestions.length) {
+        confirmSubmitExam();
+        return;
+      }
+      currentQIndex = Math.max(0, Math.min(examQuestions.length - 1, currentQIndex + step));
+      renderQuestion();
+    }
+
+    function jumpQuestion(idx) {
+      currentQIndex = idx;
+      renderQuestion();
+    }
+
+    function confirmSubmitExam() {
+      const answeredCount = Object.keys(studentAnswers).length;
+      if (!confirm(`Anda telah menjawab ${answeredCount} dari ${examQuestions.length} soal. Kumpulkan jawaban sekarang?`)) return;
+      submitExamNow(false);
+    }
+
+    async function submitExamNow(isAutoTimeout) {
+      isExamLocked = false;
+      clearInterval(examTimerInterval);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+
+      try {
+        const res = await api(`/api/siswa/exams/${activeExam.id}/submit`, {
+          method: 'POST',
+          body: JSON.stringify({ answers: studentAnswers })
+        });
+        document.getElementById('examArenaView').classList.add('hidden');
+        document.getElementById('dashboardView').classList.remove('hidden');
+        showToast(isAutoTimeout ? 'Waktu habis! Jawaban otomatis dikumpulkan.' : 'Ujian berhasil dikumpulkan.');
+        loadSiswaExams();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    // ==================== SECURITY & ANTI-CHEATING LISTENERS ====================
+    async function triggerSecurityViolation(reason) {
+      if (!isExamLocked || violationCooldown) return;
+      violationCooldown = true;
+      setTimeout(() => { violationCooldown = false; }, 1500);
+
+      playViolationAlarm();
+
+      try {
+        const res = await api(`/api/siswa/exams/${activeExam.id}/violation`, {
+          method: 'POST',
+          body: JSON.stringify({ reason })
+        });
+        if (res.ignored) return;
+
+        currentViolations = res.violations;
+        updateViolationBadge();
+
+        if (res.blocked) {
+          showBlockedOverlay(res.message);
+        } else {
+          showToast(res.message, 'warning');
+        }
+      } catch (e) {}
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && isExamLocked) {
+        triggerSecurityViolation('Berpindah tab atau meminimalkan browser');
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      if (isExamLocked) {
+        triggerSecurityViolation('Keluar dari fokus jendela ujian');
+      }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && isExamLocked) {
+        triggerSecurityViolation('Keluar dari mode layar penuh (Fullscreen)');
+      }
+    });
+
+    document.addEventListener('contextmenu', (e) => {
+      if (isExamLocked) {
+        e.preventDefault();
+        triggerSecurityViolation('Mencoba membuka menu klik kanan');
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (!isExamLocked) return;
+      const forbidden =
+        e.key === 'F12' ||
+        e.key === 'PrintScreen' ||
+        (e.ctrlKey && ['c', 'v', 'x', 'u', 's', 'p', 'a'].includes(e.key.toLowerCase())) ||
+        (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(e.key.toLowerCase()));
+
+      if (forbidden) {
+        e.preventDefault();
+        triggerSecurityViolation(`Menekan tombol pintasan terlarang (${e.key})`);
+      }
+    });
+
+    // Boot
+    checkPublicStatus();
+    loadSession();
+  </script>
+</body>
+</html>

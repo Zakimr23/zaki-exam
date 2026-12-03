@@ -1,0 +1,16 @@
+{
+  "name": "educore-cbt-server",
+  "version": "1.0.0",
+  "description": "Aplikasi Ujian Sekolah (CBT) Full-Stack dengan Database SQLite, Anti-Cheating, Manajemen Role, dan Impor Soal",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1",
+    "sqlite3": "^5.1.7"
+  }
+}
