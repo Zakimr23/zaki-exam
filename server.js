@@ -8,12 +8,13 @@ const fs = require('fs');
 const app = express();
 const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'educore-cbt-secret-key-2026-production';
+const isVercel = process.env.VERCEL === '1' || Boolean(process.env.NOW_REGION);
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Ensure data directory exists
-const dataDir = path.join(__dirname, 'data');
+// Ensure data directory exists (/tmp/data on Vercel, ./data locally)
+const dataDir = isVercel ? path.join('/tmp', 'data') : path.join(__dirname, 'data');
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
@@ -220,6 +221,28 @@ async function initDatabase() {
     }
   }
 }
+
+// Ensure database is initialized before handling any request (crucial for Serverless/Vercel)
+let dbReadyPromise = null;
+function ensureDbReady() {
+  if (!dbReadyPromise) {
+    dbReadyPromise = initDatabase().catch(err => {
+      dbReadyPromise = null;
+      throw err;
+    });
+  }
+  return dbReadyPromise;
+}
+
+app.use(async (req, res, next) => {
+  try {
+    await ensureDbReady();
+    next();
+  } catch (err) {
+    console.error('Database initialization error:', err);
+    res.status(500).json({ error: 'Gagal inisialisasi database server.' });
+  }
+});
 
 // Middleware: Authenticate JWT
 function authenticateToken(req, res, next) {
@@ -753,12 +776,16 @@ app.post('/api/siswa/exams/:id/submit', authenticateToken, requireRole('siswa'),
   });
 });
 
-// Start Server
-initDatabase().then(() => {
-  app.listen(PORT, () => {
-    console.log(`EduCore CBT Server berjalan di http://localhost:${PORT}`);
-    console.log(`Database SQLite tersimpan di: ${dbPath}`);
+// Start Server (local/VPS) & Export app (Vercel)
+if (!isVercel) {
+  ensureDbReady().then(() => {
+    app.listen(PORT, () => {
+      console.log(`EduCore CBT Server berjalan di http://localhost:${PORT}`);
+      console.log(`Database SQLite tersimpan di: ${dbPath}`);
+    });
+  }).catch(err => {
+    console.error('Gagal inisialisasi database:', err);
   });
-}).catch(err => {
-  console.error('Gagal inisialisasi database:', err);
-});
+}
+
+module.exports = app;
