@@ -329,8 +329,12 @@
         <div id="guruResultsViewer" class="hidden bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5">
           <div class="flex justify-between items-center mb-3">
             <h3 id="resultsExamTitle" class="text-sm font-bold">Rekap Nilai Siswa</h3>
-            <button onclick="document.getElementById('guruResultsViewer').classList.add('hidden')" class="text-xs px-3 py-1 rounded border border-slate-300 dark:border-zinc-700">Tutup</button>
+            <div class="flex gap-2">
+              <button onclick="exportResultsCSV()" class="text-xs px-3 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700">Unduh CSV</button>
+              <button onclick="document.getElementById('guruResultsViewer').classList.add('hidden')" class="text-xs px-3 py-1 rounded border border-slate-300 dark:border-zinc-700">Tutup</button>
+            </div>
           </div>
+          <div id="resultsStats" class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 text-xs"></div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
               <thead class="border-b border-slate-200 dark:border-zinc-800 text-slate-500">
@@ -362,25 +366,27 @@
   <!-- ==================== VIEW: ACTIVE EXAM ARENA (PROCTORED) ==================== -->
   <div id="examArenaView" class="hidden fixed inset-0 z-40 bg-slate-50 dark:bg-zinc-950 flex flex-col no-select">
     <!-- Top Exam Bar -->
-    <div class="h-14 px-4 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between">
-      <div>
-        <h2 id="arenaExamTitle" class="text-sm font-bold truncate max-w-xs sm:max-w-md">Ujian Berlangsung</h2>
-        <p id="arenaStudentWatermark" class="text-[11px] text-slate-500"></p>
+    <div class="px-3 sm:px-4 py-2 bg-white dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-2">
+      <div class="min-w-0 flex-1">
+        <h2 id="arenaExamTitle" class="text-sm font-bold truncate">Ujian Berlangsung</h2>
+        <p id="arenaStudentWatermark" class="text-[11px] text-slate-500 truncate"></p>
       </div>
-      <div class="flex items-center gap-3">
-        <div id="violationBadge" class="px-2.5 py-1 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-medium">
+      <div class="flex items-center gap-2 shrink-0">
+        <div id="violationBadge" class="px-2 py-1 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-[11px] sm:text-xs font-medium whitespace-nowrap">
           Pelanggaran: 0/3
         </div>
-        <div id="examTimer" class="px-3 py-1 rounded bg-slate-900 text-white dark:bg-zinc-800 font-mono text-sm font-bold">
+        <div id="examTimer" class="px-2.5 py-1 rounded bg-slate-900 text-white dark:bg-zinc-800 font-mono text-sm font-bold tabular-nums">
           00:00
         </div>
         <div class="hidden sm:flex items-center border border-slate-200 dark:border-zinc-700 rounded-lg overflow-hidden text-xs">
           <button onclick="changeFontSize(-1)" class="px-2 py-1 hover:bg-slate-100 dark:hover:bg-zinc-800">A-</button>
           <button onclick="changeFontSize(1)" class="px-2 py-1 hover:bg-slate-100 dark:hover:bg-zinc-800">A+</button>
         </div>
-        <button onclick="toggleTheme()" class="px-2.5 py-1 text-xs rounded border border-slate-200 dark:border-zinc-700">Tema</button>
+        <button onclick="toggleTheme()" class="hidden sm:block px-2.5 py-1 text-xs rounded border border-slate-200 dark:border-zinc-700">Tema</button>
       </div>
     </div>
+    <div class="h-1 bg-slate-200 dark:bg-zinc-800"><div id="examProgressBar" class="h-1 bg-indigo-600 transition-all" style="width:0%"></div></div>
+    <div id="offlineBanner" class="hidden px-4 py-1.5 text-center text-xs font-medium bg-red-600 text-white">Koneksi terputus — jawaban akan dikirim ulang otomatis saat tersambung.</div>
 
     <!-- Main Question Body -->
     <div class="flex-1 overflow-y-auto p-4 sm:p-6 max-w-5xl w-full mx-auto grid grid-cols-1 lg:grid-cols-4 gap-6">
@@ -391,6 +397,7 @@
             <span id="questionNumberLabel" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">Soal No. 1</span>
             <span id="autoSaveIndicator" class="text-[11px] text-emerald-600 dark:text-emerald-400">Tersimpan otomatis di server</span>
           </div>
+          <button id="flagBtn" type="button" onclick="toggleFlag()" class="mb-4 px-2.5 py-1 text-[11px] font-medium rounded-full border border-slate-300 dark:border-zinc-700">⚑ Tandai ragu-ragu</button>
           <p id="questionBodyText" class="text-base leading-relaxed mb-6 whitespace-pre-line"></p>
           <div id="optionsContainer" class="space-y-2.5"></div>
         </div>
@@ -406,6 +413,12 @@
         <div>
           <h3 class="text-xs font-semibold mb-3">Navigasi Soal</h3>
           <div id="questionNavGrid" class="grid grid-cols-5 gap-2"></div>
+          <div class="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-500">
+            <span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-indigo-600 align-middle"></span> Terjawab</span>
+            <span><span class="inline-block w-2.5 h-2.5 rounded-sm bg-amber-400 align-middle"></span> Ragu-ragu</span>
+            <span><span class="inline-block w-2.5 h-2.5 rounded-sm border border-slate-300 align-middle"></span> Kosong</span>
+          </div>
+          <p class="mt-3 text-[10px] text-slate-400 hidden lg:block">Pintasan: A–E pilih jawaban, ← → pindah soal, F tandai ragu.</p>
         </div>
         <button onclick="confirmSubmitExam()" class="mt-6 w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg transition">
           Selesai & Kumpulkan
@@ -432,6 +445,16 @@
     let isExamLocked = false;
     let violationCooldown = false;
     let fontSizeLevel = 16;
+    let examDeadlineMs = 0;
+    let flaggedQs = new Set();
+    let pendingAnswers = {};
+    let retryTimer = null;
+    let isSubmitting = false;
+
+    // ==================== UTIL ====================
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
 
     // ==================== THEME ====================
     function initTheme() {
@@ -633,11 +656,11 @@
           <td class="py-2.5 pr-3">
             <input type="checkbox" ${e.is_active_today ? 'checked' : ''} onchange="updateExamSchedule(${e.id}, { is_active_today: this.checked })" class="w-4 h-4 accent-indigo-600" />
           </td>
-          <td class="py-2.5 px-3 font-medium">${e.subject} — ${e.title}</td>
-          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800">${e.class_from} - ${e.class_to}</span></td>
+          <td class="py-2.5 px-3 font-medium">${esc(e.subject)} — ${esc(e.title)}</td>
+          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800">${esc(e.class_from)} - ${esc(e.class_to)}</span></td>
           <td class="py-2.5 px-3">${e.question_count}</td>
           <td class="py-2.5 px-3">
-            <input value="${e.token}" onchange="updateExamSchedule(${e.id}, { token: this.value.toUpperCase() })" class="w-24 px-2 py-1 rounded border border-slate-200 dark:border-zinc-700 bg-transparent uppercase font-mono" />
+            <input value="${esc(e.token)}" onchange="updateExamSchedule(${e.id}, { token: this.value.toUpperCase() })" class="w-24 px-2 py-1 rounded border border-slate-200 dark:border-zinc-700 bg-transparent uppercase font-mono" />
           </td>
           <td class="py-2.5 pl-3">
             <input type="number" value="${e.duration_minutes}" onchange="updateExamSchedule(${e.id}, { duration_minutes: Number(this.value) })" class="w-20 px-2 py-1 rounded border border-slate-200 dark:border-zinc-700 bg-transparent" />
@@ -649,10 +672,10 @@
       document.getElementById('adminUserTable').innerHTML = data.users.map(u => `
         <tr>
           <td class="py-2.5 pr-3">
-            <div class="font-medium">${u.full_name}</div>
-            <div class="text-[11px] text-slate-400">@${u.username}</div>
+            <div class="font-medium">${esc(u.full_name)}</div>
+            <div class="text-[11px] text-slate-400">@${esc(u.username)}</div>
           </td>
-          <td class="py-2.5 px-3">${u.class_name || '-'}</td>
+          <td class="py-2.5 px-3">${esc(u.class_name || '-')}</td>
           <td class="py-2.5 px-3">
             <select onchange="changeUserRole(${u.id}, this.value)" class="px-2 py-1 rounded border border-slate-200 dark:border-zinc-700 bg-white dark:bg-zinc-900">
               <option value="siswa" ${u.role === 'siswa' ? 'selected' : ''}>Siswa</option>
@@ -663,7 +686,7 @@
           <td class="py-2.5 px-3">
             ${u.is_blocked
               ? `<span class="px-2 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-400 font-semibold">Diblokir</span>
-                 <div class="text-[10px] text-red-500 mt-0.5">${u.block_reason || ''}</div>`
+                 <div class="text-[10px] text-red-500 mt-0.5">${esc(u.block_reason || '')}</div>`
               : `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">Aktif</span>`}
           </td>
           <td class="py-2.5 pl-3 text-right space-x-2">
@@ -686,7 +709,7 @@
           <div class="p-2.5 rounded-lg border border-slate-100 dark:border-zinc-800 flex justify-between items-start">
             <div>
               <span class="font-semibold ${l.event_type === 'ACCOUNT_BLOCKED' ? 'text-red-600' : 'text-amber-600'}">[${l.event_type}]</span>
-              <span class="font-medium">${l.full_name || 'Sistem'} (${l.class_name || '-'})</span> — ${l.detail}
+              <span class="font-medium">${esc(l.full_name || 'Sistem')} (${esc(l.class_name || '-')})</span> — ${esc(l.detail)}
             </div>
             <span class="text-[11px] text-slate-400 whitespace-nowrap ml-2">${l.created_at}</span>
           </div>
@@ -765,19 +788,21 @@
     // ==================== GURU LOGIC ====================
     async function loadGuruExams() {
       const data = await api('/api/guru/exams');
+      guruExamsCache = {};
+      data.exams.forEach(x => guruExamsCache[x.id] = x);
       document.getElementById('guruExamList').innerHTML = data.exams.map(e => `
         <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-4 flex flex-col justify-between">
           <div>
             <div class="flex justify-between items-start gap-2 mb-1">
-              <span class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">${e.subject}</span>
-              <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 font-medium">Kelas ${e.class_from} – ${e.class_to}</span>
+              <span class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">${esc(e.subject)}</span>
+              <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 font-medium">Kelas ${esc(e.class_from)} – ${esc(e.class_to)}</span>
             </div>
-            <h3 class="font-bold text-sm mb-2">${e.title}</h3>
-            <p class="text-xs text-slate-500 mb-4">Token: <span class="font-mono font-semibold text-slate-800 dark:text-zinc-200">${e.token}</span> • ${e.question_count} Soal • ${e.submission_count} Selesai</p>
+            <h3 class="font-bold text-sm mb-2">${esc(e.title)}</h3>
+            <p class="text-xs text-slate-500 mb-4">Token: <span class="font-mono font-semibold text-slate-800 dark:text-zinc-200">${esc(e.token)}</span> • ${e.question_count} Soal • ${e.submission_count} Selesai</p>
           </div>
           <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800 text-xs">
-            <button onclick="openQuestionEditor(${e.id}, '${e.title.replace(/'/g, "\'")}', '${e.class_from} - ${e.class_to}')" class="px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">Kelola Soal</button>
-            <button onclick="viewExamResults(${e.id}, '${e.title.replace(/'/g, "\'")}')" class="px-3 py-1.5 border border-slate-300 dark:border-zinc-700 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-800">Hasil Nilai</button>
+            <button onclick="openQuestionEditorById(${e.id})" class="px-3 py-1.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">Kelola Soal</button>
+            <button onclick="viewExamResultsById(${e.id})" class="px-3 py-1.5 border border-slate-300 dark:border-zinc-700 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-800">Hasil Nilai</button>
             <button onclick="deleteExam(${e.id})" class="px-2.5 py-1.5 text-red-500 hover:underline ml-auto">Hapus</button>
           </div>
         </div>
@@ -811,6 +836,16 @@
       loadGuruExams();
     }
 
+    let guruExamsCache = {};
+    function openQuestionEditorById(id) {
+      const x = guruExamsCache[id];
+      if (x) openQuestionEditor(x.id, x.title, `${x.class_from} - ${x.class_to}`);
+    }
+    function viewExamResultsById(id) {
+      const x = guruExamsCache[id];
+      if (x) viewExamResults(x.id, x.title);
+    }
+
     async function openQuestionEditor(examId, title, classRange) {
       currentEditingExamId = examId;
       document.getElementById('editorExamTitle').textContent = `Kelola Soal: ${title}`;
@@ -831,8 +866,8 @@
       document.getElementById('editorQuestionList').innerHTML = data.questions.map((q, i) => `
         <div class="p-3 rounded-lg border border-slate-100 dark:border-zinc-800 flex justify-between items-start gap-3">
           <div>
-            <p class="font-medium">${i + 1}. ${q.question_text}</p>
-            <p class="text-[11px] text-slate-500 mt-1">A: ${q.option_a} | B: ${q.option_b} | C: ${q.option_c} | D: ${q.option_d} ${q.option_e ? '| E: ' + q.option_e : ''} — <strong class="text-emerald-600">Kunci: ${q.correct_option}</strong></p>
+            <p class="font-medium">${i + 1}. ${esc(q.question_text)}</p>
+            <p class="text-[11px] text-slate-500 mt-1">A: ${esc(q.option_a)} | B: ${esc(q.option_b)} | C: ${esc(q.option_c)} | D: ${esc(q.option_d)} ${q.option_e ? '| E: ' + q.option_e : ''} — <strong class="text-emerald-600">Kunci: ${q.correct_option}</strong></p>
           </div>
           <button onclick="deleteQuestion(${q.id})" class="text-red-500 hover:underline shrink-0">Hapus</button>
         </div>
@@ -925,15 +960,45 @@
       e.target.value = '';
     }
 
+    let lastResultsData = null;
+    function exportResultsCSV() {
+      if (!lastResultsData) return;
+      const kkm = lastResultsData.exam ? lastResultsData.exam.kkm : 75;
+      const cell = v => '"' + String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"';
+      const rows = [['Nama', 'Kelas', 'Username', 'Status', 'Pelanggaran', 'Nilai', 'Keterangan']];
+      lastResultsData.results.forEach(r => rows.push([
+        r.full_name, r.class_name, r.username,
+        r.status === 'submitted' ? 'Selesai' : r.status === 'blocked' ? 'Diblokir' : 'Mengerjakan',
+        r.violations, r.score ?? '', r.score === null ? '' : (r.score >= kkm ? 'Tuntas' : 'Belum tuntas')
+      ]));
+      const csv = '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = `rekap-nilai-${(lastResultsData.title || 'ujian').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
     async function viewExamResults(examId, title) {
       const data = await api(`/api/guru/exams/${examId}/results`);
       document.getElementById('resultsExamTitle').textContent = `Rekap Nilai: ${title}`;
       document.getElementById('guruResultsViewer').classList.remove('hidden');
+      lastResultsData = { title, exam: data.exam, results: data.results };
+      const done = data.results.filter(r => r.status === 'submitted' && r.score !== null);
+      const kkm = data.exam ? data.exam.kkm : 75;
+      const scores = done.map(r => Number(r.score));
+      const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : '-';
+      const passN = scores.filter(x => x >= kkm).length;
+      document.getElementById('resultsStats').innerHTML = scores.length ? `
+        <div class="p-2 rounded-lg bg-slate-50 dark:bg-zinc-800/60"><div class="text-[10px] text-slate-500">Selesai</div><div class="font-bold">${scores.length}/${data.results.length}</div></div>
+        <div class="p-2 rounded-lg bg-slate-50 dark:bg-zinc-800/60"><div class="text-[10px] text-slate-500">Rata-rata</div><div class="font-bold">${avg}</div></div>
+        <div class="p-2 rounded-lg bg-slate-50 dark:bg-zinc-800/60"><div class="text-[10px] text-slate-500">Tertinggi / Terendah</div><div class="font-bold">${Math.max(...scores)} / ${Math.min(...scores)}</div></div>
+        <div class="p-2 rounded-lg bg-slate-50 dark:bg-zinc-800/60"><div class="text-[10px] text-slate-500">Tuntas (KKM ${kkm})</div><div class="font-bold">${passN} (${Math.round(passN / scores.length * 100)}%)</div></div>` : '';
       document.getElementById('guruResultsTable').innerHTML = data.results.length
         ? data.results.map(r => `
           <tr>
-            <td class="py-2 pr-3 font-medium">${r.full_name}</td>
-            <td class="py-2 px-3">${r.class_name}</td>
+            <td class="py-2 pr-3 font-medium">${esc(r.full_name)}</td>
+            <td class="py-2 px-3">${esc(r.class_name)}</td>
             <td class="py-2 px-3">${r.status === 'blocked' ? '<span class="text-red-600 font-semibold">Diblokir</span>' : r.status === 'submitted' ? 'Selesai' : 'Mengerjakan'}</td>
             <td class="py-2 px-3">${r.violations}x</td>
             <td class="py-2 pl-3 font-bold">${r.score !== null ? r.score : '-'}</td>
@@ -955,10 +1020,10 @@
           <div class="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-5 flex flex-col justify-between">
             <div>
               <div class="flex justify-between items-center mb-1">
-                <span class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">${e.subject}</span>
-                <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800">Kelas ${e.class_from} – ${e.class_to}</span>
+                <span class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">${esc(e.subject)}</span>
+                <span class="text-[11px] px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800">Kelas ${esc(e.class_from)} – ${esc(e.class_to)}</span>
               </div>
-              <h3 class="font-bold text-base mb-2">${e.title}</h3>
+              <h3 class="font-bold text-base mb-2">${esc(e.title)}</h3>
               <p class="text-xs text-slate-500 mb-4">${e.question_count} Soal • Durasi ${e.duration_minutes} Menit</p>
             </div>
             ${e.session_status === 'submitted'
@@ -992,7 +1057,11 @@
         currentViolations = data.session.violations || 0;
         maxViolations = data.max_violations || 3;
         remainingSeconds = data.session.remaining_seconds;
+        examDeadlineMs = Date.now() + remainingSeconds * 1000;
         currentQIndex = 0;
+        pendingAnswers = {};
+        isSubmitting = false;
+        try { flaggedQs = new Set(JSON.parse(localStorage.getItem(flagKey()) || '[]')); } catch (e) { flaggedQs = new Set(); }
 
         if (!examQuestions.length) {
           showToast('Paket ujian ini belum memiliki butir soal.', 'error');
@@ -1013,6 +1082,7 @@
         isExamLocked = true;
         renderQuestion();
         startExamTimer();
+        window.addEventListener('beforeunload', beforeUnloadGuard);
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -1022,19 +1092,46 @@
       document.getElementById('violationBadge').textContent = `Pelanggaran: ${currentViolations}/${maxViolations}`;
     }
 
+    function flagKey() { return `educore_flags_${currentUser ? currentUser.id : 0}_${activeExam ? activeExam.id : 0}`; }
+    function beforeUnloadGuard(e) { if (isExamLocked) { e.preventDefault(); e.returnValue = ''; } }
+
+    function renderTimer() {
+      const secs = Math.max(0, remainingSeconds);
+      const m = String(Math.floor(secs / 60)).padStart(2, '0');
+      const s = String(secs % 60).padStart(2, '0');
+      const el = document.getElementById('examTimer');
+      el.textContent = `${m}:${s}`;
+      el.classList.toggle('bg-red-600', secs <= 60);
+      el.classList.toggle('animate-pulse', secs <= 60);
+      el.classList.toggle('bg-amber-500', secs > 60 && secs <= 300);
+    }
+
+    // Timer berbasis tenggat (deadline) sehingga tidak melambat saat tab/layar di-throttle
     function startExamTimer() {
       clearInterval(examTimerInterval);
-      examTimerInterval = setInterval(() => {
-        remainingSeconds--;
+      let warned5 = false, warned1 = false;
+      const tick = () => {
+        remainingSeconds = Math.round((examDeadlineMs - Date.now()) / 1000);
         if (remainingSeconds <= 0) {
+          remainingSeconds = 0;
+          renderTimer();
           clearInterval(examTimerInterval);
           submitExamNow(true);
           return;
         }
-        const m = String(Math.floor(remainingSeconds / 60)).padStart(2, '0');
-        const s = String(remainingSeconds % 60).padStart(2, '0');
-        document.getElementById('examTimer').textContent = `${m}:${s}`;
-      }, 1000);
+        if (remainingSeconds <= 300 && !warned5) { warned5 = true; showToast('Sisa waktu 5 menit.', 'warning'); }
+        if (remainingSeconds <= 60 && !warned1) { warned1 = true; showToast('Sisa waktu 1 menit! Segera kumpulkan jawaban.', 'warning'); }
+        renderTimer();
+      };
+      tick();
+      examTimerInterval = setInterval(tick, 1000);
+    }
+
+    function toggleFlag() {
+      const id = String(examQuestions[currentQIndex].id);
+      if (flaggedQs.has(id)) flaggedQs.delete(id); else flaggedQs.add(id);
+      try { localStorage.setItem(flagKey(), JSON.stringify([...flaggedQs])); } catch (e) {}
+      renderQuestion();
     }
 
     function changeFontSize(delta) {
@@ -1068,10 +1165,18 @@
           <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
             selected === key ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-zinc-800'
           }">${key}</span>
-          <span class="pt-0.5">${text}</span>
+          <span class="pt-0.5">${esc(text)}</span>
         </button>
       `).join('');
 
+      const isFlagged = flaggedQs.has(String(q.id));
+      const flagBtn = document.getElementById('flagBtn');
+      flagBtn.textContent = isFlagged ? '⚑ Ragu-ragu (ketuk untuk batal)' : '⚑ Tandai ragu-ragu';
+      flagBtn.className = 'mb-4 px-2.5 py-1 text-[11px] font-medium rounded-full border ' + (isFlagged
+        ? 'bg-amber-100 border-amber-400 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+        : 'border-slate-300 dark:border-zinc-700');
+      const answeredTotal = examQuestions.filter(it => studentAnswers[String(it.id)]).length;
+      document.getElementById('examProgressBar').style.width = `${Math.round((answeredTotal / examQuestions.length) * 100)}%`;
       document.getElementById('prevQBtn').disabled = currentQIndex === 0;
       document.getElementById('nextQBtn').textContent = currentQIndex === examQuestions.length - 1 ? 'Selesai' : 'Selanjutnya';
 
@@ -1081,7 +1186,9 @@
         const isCurrent = idx === currentQIndex;
         return `
           <button onclick="jumpQuestion(${idx})" class="h-8 rounded text-xs font-semibold border ${
-            isCurrent
+            flaggedQs.has(String(item.id))
+              ? ('bg-amber-400 text-zinc-900 border-amber-500' + (isCurrent ? ' ring-2 ring-indigo-500/60' : ''))
+              : isCurrent
               ? 'border-indigo-600 ring-2 ring-indigo-500/30'
               : answered
               ? 'bg-indigo-600 text-white border-indigo-600'
@@ -1091,17 +1198,48 @@
       }).join('');
     }
 
-    async function selectOption(questionId, optKey) {
+    function setSaveStatus(text, kind) {
+      const el = document.getElementById('autoSaveIndicator');
+      el.textContent = text;
+      el.className = 'text-[11px] ' + (kind === 'error' ? 'text-red-600 dark:text-red-400 font-semibold' : kind === 'wait' ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400');
+    }
+
+    async function flushPendingAnswers() {
+      if (!activeExam) return;
+      const entries = Object.entries(pendingAnswers);
+      if (!entries.length) { setSaveStatus('Tersimpan otomatis di server', 'ok'); return; }
+      let failed = false;
+      for (const [qid, opt] of entries) {
+        try {
+          await api(`/api/siswa/exams/${activeExam.id}/answer`, {
+            method: 'POST',
+            body: JSON.stringify({ question_id: Number(qid), selected_option: opt })
+          });
+          if (pendingAnswers[qid] === opt) delete pendingAnswers[qid];
+        } catch (e) {
+          if (/waktu ujian sudah habis/i.test(e.message)) { submitExamNow(true); return; }
+          failed = true;
+        }
+      }
+      if (failed || Object.keys(pendingAnswers).length) {
+        setSaveStatus('Gagal menyimpan — mencoba lagi...', 'error');
+        document.getElementById('offlineBanner').classList.remove('hidden');
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(flushPendingAnswers, 4000);
+      } else {
+        document.getElementById('offlineBanner').classList.add('hidden');
+        setSaveStatus('Tersimpan otomatis di server', 'ok');
+      }
+    }
+    window.addEventListener('online', () => { if (isExamLocked) flushPendingAnswers(); });
+
+    function selectOption(questionId, optKey) {
+      if (isSubmitting) return;
       studentAnswers[String(questionId)] = optKey;
+      pendingAnswers[String(questionId)] = optKey;
       renderQuestion();
-      document.getElementById('autoSaveIndicator').textContent = 'Menyimpan...';
-      try {
-        await api(`/api/siswa/exams/${activeExam.id}/answer`, {
-          method: 'POST',
-          body: JSON.stringify({ question_id: questionId, selected_option: optKey })
-        });
-        document.getElementById('autoSaveIndicator').textContent = 'Tersimpan otomatis di server';
-      } catch (e) {}
+      setSaveStatus('Menyimpan...', 'wait');
+      flushPendingAnswers();
     }
 
     function navigateQuestion(step) {
@@ -1119,28 +1257,54 @@
     }
 
     function confirmSubmitExam() {
-      const answeredCount = Object.keys(studentAnswers).length;
-      if (!confirm(`Anda telah menjawab ${answeredCount} dari ${examQuestions.length} soal. Kumpulkan jawaban sekarang?`)) return;
+      const unanswered = examQuestions.map((q, i) => studentAnswers[String(q.id)] ? null : i + 1).filter(Boolean);
+      const flagged = examQuestions.map((q, i) => flaggedQs.has(String(q.id)) ? i + 1 : null).filter(Boolean);
+      let msg = `Anda telah menjawab ${examQuestions.length - unanswered.length} dari ${examQuestions.length} soal.`;
+      if (unanswered.length) msg += `\n\nBelum dijawab: no. ${unanswered.join(', ')}`;
+      if (flagged.length) msg += `\nDitandai ragu-ragu: no. ${flagged.join(', ')}`;
+      msg += '\n\nKumpulkan jawaban sekarang? Setelah dikumpulkan tidak bisa diubah.';
+      if (!confirm(msg)) return;
       submitExamNow(false);
     }
 
     async function submitExamNow(isAutoTimeout) {
-      isExamLocked = false;
+      if (isSubmitting) return;
+      isSubmitting = true;
       clearInterval(examTimerInterval);
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      clearTimeout(retryTimer);
 
-      try {
-        const res = await api(`/api/siswa/exams/${activeExam.id}/submit`, {
-          method: 'POST',
-          body: JSON.stringify({ answers: studentAnswers })
-        });
-        document.getElementById('examArenaView').classList.add('hidden');
-        document.getElementById('dashboardView').classList.remove('hidden');
-        showToast(isAutoTimeout ? 'Waktu habis! Jawaban otomatis dikumpulkan.' : 'Ujian berhasil dikumpulkan.');
-        loadSiswaExams();
-      } catch (err) {
-        showToast(err.message, 'error');
+      let lastErr = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await api(`/api/siswa/exams/${activeExam.id}/submit`, {
+            method: 'POST',
+            body: JSON.stringify({ answers: studentAnswers })
+          });
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (/sudah dikumpulkan|tidak dapat dikumpulkan/i.test(err.message)) { lastErr = null; break; }
+          await new Promise(r => setTimeout(r, 1500));
+        }
       }
+
+      if (lastErr) {
+        // Gagal kirim (misal koneksi putus): kunci tetap aktif, izinkan coba lagi
+        isSubmitting = false;
+        showToast('Gagal mengumpulkan: ' + lastErr.message + '. Periksa koneksi lalu tekan "Selesai & Kumpulkan" lagi.', 'error');
+        if (isAutoTimeout) startExamTimer();
+        return;
+      }
+
+      isExamLocked = false;
+      window.removeEventListener('beforeunload', beforeUnloadGuard);
+      try { localStorage.removeItem(flagKey()); } catch (e) {}
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      document.getElementById('examArenaView').classList.add('hidden');
+      document.getElementById('dashboardView').classList.remove('hidden');
+      showToast(isAutoTimeout ? 'Waktu habis! Jawaban otomatis dikumpulkan.' : 'Ujian berhasil dikumpulkan.');
+      loadSiswaExams();
     }
 
     // ==================== SECURITY & ANTI-CHEATING LISTENERS ====================
@@ -1196,6 +1360,19 @@
 
     document.addEventListener('keydown', (e) => {
       if (!isExamLocked) return;
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        const k = e.key.toLowerCase();
+        const q = examQuestions[currentQIndex];
+        const optKeys = ['a', 'b', 'c', 'd', 'e'];
+        if (optKeys.includes(k) && q) {
+          const val = q['option_' + k];
+          if (val && val.trim() !== '') { e.preventDefault(); selectOption(q.id, k.toUpperCase()); }
+          return;
+        }
+        if (e.key === 'ArrowRight') { e.preventDefault(); navigateQuestion(1); return; }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); navigateQuestion(-1); return; }
+        if (k === 'f') { e.preventDefault(); toggleFlag(); return; }
+      }
       const forbidden =
         e.key === 'F12' ||
         e.key === 'PrintScreen' ||

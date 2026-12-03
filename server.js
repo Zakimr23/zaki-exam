@@ -10,6 +10,10 @@ const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'educore-cbt-secret-key-2026-production';
 const isVercel = process.env.VERCEL === '1' || Boolean(process.env.NOW_REGION);
 
+if (!process.env.JWT_SECRET) {
+  console.warn('[PERINGATAN] JWT_SECRET belum diatur lewat environment variable. Set JWT_SECRET di Vercel agar token tidak bisa dipalsukan.');
+}
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -290,6 +294,72 @@ function isClassInRange(studentClass, classFrom, classTo) {
          s.localeCompare(t, undefined, { numeric: true }) <= 0;
 }
 
+// ==================== HELPERS: WAKTU, SKOR, ACAK SOAL, RATE LIMIT ====================
+const SUBMIT_GRACE_SEC = 15; // toleransi jaringan saat submit mendekati batas waktu
+
+function sessionStartMs(session) {
+  return new Date(String(session.started_at).replace(' ', 'T') + 'Z').getTime();
+}
+function sessionDeadlineMs(session, exam) {
+  return sessionStartMs(session) + exam.duration_minutes * 60 * 1000;
+}
+function isSessionExpired(session, exam, graceSec = 0) {
+  return Date.now() > sessionDeadlineMs(session, exam) + graceSec * 1000;
+}
+
+// Hitung nilai di server & tutup sesi. Hanya jawaban valid (soal milik ujian, opsi A-E) yang dihitung.
+async function finalizeSession(session, answers) {
+  const questions = await dbAll(`SELECT id, correct_option FROM questions WHERE exam_id = ?`, [session.exam_id]);
+  const clean = {};
+  let correctCount = 0;
+  questions.forEach(q => {
+    const a = answers[String(q.id)];
+    if (typeof a === 'string' && ['A', 'B', 'C', 'D', 'E'].includes(a.toUpperCase())) {
+      clean[String(q.id)] = a.toUpperCase();
+      if (a.toUpperCase() === q.correct_option.toUpperCase()) correctCount++;
+    }
+  });
+  const score = questions.length > 0 ? Math.round((correctCount / questions.length) * 1000) / 10 : 0;
+  // WHERE status='in_progress' mencegah submit ganda / balapan
+  const r = await dbRun(
+    `UPDATE exam_sessions SET answers_json = ?, score = ?, status = 'submitted', submitted_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'in_progress'`,
+    [JSON.stringify(clean), score, session.id]
+  );
+  return { changed: r.changes > 0, score, correctCount, total: questions.length };
+}
+
+// Acak urutan soal yang konsisten per siswa (seed = id sesi) agar tetangga tidak dapat urutan sama
+function seededShuffle(arr, seed) {
+  const a = arr.slice();
+  let t = (seed * 2654435761) >>> 0;
+  const rnd = () => {
+    t += 0x6D2B79F5;
+    let x = Math.imul(t ^ (t >>> 15), 1 | t);
+    x ^= x + Math.imul(x ^ (x >>> 7), 61 | x);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Rate limit login sederhana (per IP + username) - 8 percobaan / 10 menit
+const loginAttempts = new Map();
+function loginRateLimited(key) {
+  const now = Date.now();
+  const rec = loginAttempts.get(key) || { count: 0, resetAt: now + 10 * 60 * 1000 };
+  if (now > rec.resetAt) { rec.count = 0; rec.resetAt = now + 10 * 60 * 1000; }
+  loginAttempts.set(key, rec);
+  return rec.count >= 8;
+}
+function loginFailed(key) {
+  const rec = loginAttempts.get(key);
+  if (rec) rec.count++;
+}
+function loginSucceeded(key) { loginAttempts.delete(key); }
+
 // ==================== AUTH ROUTES ====================
 app.get('/api/public/status', async (req, res) => {
   const rows = await dbAll(`SELECT key, value FROM settings`);
@@ -307,10 +377,17 @@ app.post('/api/auth/login', async (req, res) => {
     const { username, password } = req.body;
     if (!username || !password) return res.status(400).json({ error: 'Username dan password wajib diisi.' });
 
+    const rlKey = `${req.ip}|${String(username).trim().toLowerCase()}`;
+    if (loginRateLimited(rlKey)) {
+      return res.status(429).json({ error: 'Terlalu banyak percobaan login. Coba lagi dalam 10 menit.' });
+    }
+
     const user = await dbGet(`SELECT * FROM users WHERE username = ?`, [username.trim()]);
     if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+      loginFailed(rlKey);
       return res.status(401).json({ error: 'Username atau password salah.' });
     }
+    loginSucceeded(rlKey);
 
     const maint = await dbGet(`SELECT value FROM settings WHERE key = 'maintenance_mode'`);
     if (maint && maint.value === 'true' && user.role !== 'admin') {
@@ -346,6 +423,15 @@ app.post('/api/auth/register', async (req, res) => {
     const { username, password, full_name, class_name } = req.body;
     if (!username || !password || !full_name || !class_name) {
       return res.status(400).json({ error: 'Semua kolom wajib diisi.' });
+    }
+    if (!/^[A-Za-z0-9_.-]{3,30}$/.test(String(username).trim())) {
+      return res.status(400).json({ error: 'Username 3-30 karakter (huruf, angka, titik, strip, garis bawah).' });
+    }
+    if (String(password).length < 6) {
+      return res.status(400).json({ error: 'Password minimal 6 karakter.' });
+    }
+    if (String(full_name).length > 80 || String(class_name).length > 15) {
+      return res.status(400).json({ error: 'Nama atau kelas terlalu panjang.' });
     }
     const maint = await dbGet(`SELECT value FROM settings WHERE key = 'maintenance_mode'`);
     if (maint && maint.value === 'true') {
@@ -596,7 +682,16 @@ app.get('/api/siswa/exams', authenticateToken, checkMaintenance, requireRole('si
 
   const sessions = await dbAll(`SELECT * FROM exam_sessions WHERE user_id = ?`, [req.user.id]);
   const sessionMap = {};
-  sessions.forEach(s => sessionMap[s.exam_id] = s);
+  for (const s of sessions) {
+    // Sesi yang waktunya habis (mis. siswa menutup browser) dikumpulkan otomatis dari jawaban tersimpan
+    const ex = activeExams.find(e => e.id === s.exam_id);
+    if (ex && s.status === 'in_progress' && isSessionExpired(s, ex, SUBMIT_GRACE_SEC)) {
+      const r = await finalizeSession(s, JSON.parse(s.answers_json || '{}'));
+      s.status = 'submitted';
+      s.score = r.score;
+    }
+    sessionMap[s.exam_id] = s;
+  }
 
   const eligibleExams = activeExams
     .filter(e => isClassInRange(req.user.class_name, e.class_from, e.class_to))
@@ -636,6 +731,11 @@ app.post('/api/siswa/exams/:id/start', authenticateToken, checkMaintenance, requ
     return res.status(403).json({ blocked: true, error: 'Sesi ujian Anda diblokir.' });
   }
 
+  if (session && session.status === 'in_progress' && isSessionExpired(session, exam, SUBMIT_GRACE_SEC)) {
+    await finalizeSession(session, JSON.parse(session.answers_json || '{}'));
+    return res.status(400).json({ error: 'Waktu ujian Anda sudah habis. Jawaban tersimpan telah dikumpulkan otomatis.' });
+  }
+
   if (!session) {
     const tokenInput = (req.body.token || '').trim().toUpperCase();
     if (tokenInput !== exam.token.toUpperCase()) {
@@ -646,19 +746,17 @@ app.post('/api/siswa/exams/:id/start', authenticateToken, checkMaintenance, requ
   }
 
   // Fetch questions WITHOUT correct_option so student cannot inspect answers via DevTools Network!
-  const questions = await dbAll(
-    `SELECT id, question_text, option_a, option_b, option_c, option_d, option_e FROM questions WHERE exam_id = ?`,
+  const questionsRaw = await dbAll(
+    `SELECT id, question_text, option_a, option_b, option_c, option_d, option_e FROM questions WHERE exam_id = ? ORDER BY id ASC`,
     [exam.id]
   );
+  const questions = seededShuffle(questionsRaw, session.id);
 
   const maxViolSetting = await dbGet(`SELECT value FROM settings WHERE key = 'max_violations'`);
   const maxViolations = maxViolSetting ? Number(maxViolSetting.value) : 3;
 
   // Calculate remaining time in seconds
-  const startedMs = new Date(session.started_at + 'Z').getTime();
-  const elapsedSec = Math.floor((Date.now() - startedMs) / 1000);
-  const totalSec = exam.duration_minutes * 60;
-  const remainingSeconds = Math.max(0, totalSec - elapsedSec);
+  const remainingSeconds = Math.max(0, Math.floor((sessionDeadlineMs(session, exam) - Date.now()) / 1000));
 
   res.json({
     exam: {
@@ -679,7 +777,7 @@ app.post('/api/siswa/exams/:id/start', authenticateToken, checkMaintenance, requ
   });
 });
 
-// Auto-save answer per click
+// Auto-save answer per click (atomik, divalidasi, dan menghormati batas waktu)
 app.post('/api/siswa/exams/:id/answer', authenticateToken, checkMaintenance, requireRole('siswa'), async (req, res) => {
   if (req.user.is_blocked) return res.status(403).json({ blocked: true });
 
@@ -687,11 +785,23 @@ app.post('/api/siswa/exams/:id/answer', authenticateToken, checkMaintenance, req
   if (!session || session.status !== 'in_progress') {
     return res.status(400).json({ error: 'Sesi ujian tidak aktif.' });
   }
+  const exam = await dbGet(`SELECT * FROM exams WHERE id = ?`, [req.params.id]);
+  if (exam && isSessionExpired(session, exam, SUBMIT_GRACE_SEC)) {
+    return res.status(409).json({ expired: true, error: 'Waktu ujian sudah habis.' });
+  }
 
-  const answers = JSON.parse(session.answers_json || '{}');
-  answers[String(req.body.question_id)] = req.body.selected_option;
+  const qid = Number(req.body.question_id);
+  const opt = String(req.body.selected_option || '').toUpperCase();
+  if (!Number.isInteger(qid) || !['A', 'B', 'C', 'D', 'E'].includes(opt)) {
+    return res.status(400).json({ error: 'Data jawaban tidak valid.' });
+  }
+  const q = await dbGet(`SELECT id FROM questions WHERE id = ? AND exam_id = ?`, [qid, req.params.id]);
+  if (!q) return res.status(400).json({ error: 'Soal tidak ditemukan pada ujian ini.' });
 
-  await dbRun(`UPDATE exam_sessions SET answers_json = ? WHERE id = ?`, [JSON.stringify(answers), session.id]);
+  await dbRun(
+    `UPDATE exam_sessions SET answers_json = json_set(COALESCE(NULLIF(answers_json, ''), '{}'), ?, ?) WHERE id = ?`,
+    [`$."${qid}"`, opt, session.id]
+  );
   res.json({ saved: true });
 });
 
@@ -702,6 +812,10 @@ app.post('/api/siswa/exams/:id/violation', authenticateToken, requireRole('siswa
 
   const session = await dbGet(`SELECT * FROM exam_sessions WHERE user_id = ? AND exam_id = ?`, [req.user.id, examId]);
   if (!session || session.status !== 'in_progress') {
+    return res.json({ ignored: true });
+  }
+  const examForViol = await dbGet(`SELECT * FROM exams WHERE id = ?`, [examId]);
+  if (examForViol && isSessionExpired(session, examForViol)) {
     return res.json({ ignored: true });
   }
 
@@ -747,32 +861,28 @@ app.post('/api/siswa/exams/:id/submit', authenticateToken, requireRole('siswa'),
   if (!session || session.status !== 'in_progress') {
     return res.status(400).json({ error: 'Sesi ujian tidak dapat dikumpulkan.' });
   }
+  const exam = await dbGet(`SELECT * FROM exams WHERE id = ?`, [examId]);
 
-  const answers = req.body.answers || JSON.parse(session.answers_json || '{}');
-  const questions = await dbAll(`SELECT id, correct_option FROM questions WHERE exam_id = ?`, [examId]);
+  // Jawaban server adalah sumber utama. Jawaban dari klien hanya melengkapi (jika autosave sempat gagal)
+  // dan hanya diterima selama masih dalam batas waktu + toleransi.
+  const serverAnswers = JSON.parse(session.answers_json || '{}');
+  const withinTime = !exam || !isSessionExpired(session, exam, SUBMIT_GRACE_SEC);
+  const clientAnswers = (withinTime && req.body.answers && typeof req.body.answers === 'object') ? req.body.answers : {};
+  const merged = { ...serverAnswers, ...clientAnswers };
 
-  let correctCount = 0;
-  questions.forEach(q => {
-    if (answers[String(q.id)] && answers[String(q.id)].toUpperCase() === q.correct_option.toUpperCase()) {
-      correctCount++;
-    }
-  });
-
-  const score = questions.length > 0 ? Math.round((correctCount / questions.length) * 100 * 10) / 10 : 0;
-
-  await dbRun(
-    `UPDATE exam_sessions SET answers_json = ?, score = ?, status = 'submitted', submitted_at = CURRENT_TIMESTAMP WHERE id = ?`,
-    [JSON.stringify(answers), score, session.id]
-  );
+  const result = await finalizeSession(session, merged);
+  if (!result.changed) {
+    return res.status(400).json({ error: 'Ujian sudah dikumpulkan sebelumnya.' });
+  }
 
   const showScoreSetting = await dbGet(`SELECT value FROM settings WHERE key = 'show_score_to_student'`);
   const showScore = showScoreSetting ? showScoreSetting.value === 'true' : true;
 
   res.json({
     submitted: true,
-    score: showScore ? score : null,
-    correct_count: showScore ? correctCount : null,
-    total_questions: questions.length
+    score: showScore ? result.score : null,
+    correct_count: showScore ? result.correctCount : null,
+    total_questions: result.total
   });
 });
 
